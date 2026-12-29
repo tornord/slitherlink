@@ -1,0 +1,100 @@
+export const UNKNOWN_SQUARE = -1;
+export const OUTSIDE_SQUARE = 0;
+export const INSIDE_SQUARE = 1;
+
+/**
+ * A rectangular Slitherlink board.
+ *
+ * `squares` is the N_rows x N_cols matrix of square states: -1 = unknown,
+ * 0 = outside, 1 = inside. Each edge matrix stores the edge state:
+ * 0 = unknown, 1 = line, -1 = cross.
+ */
+export class SlitherlinkBoard {
+  squares: number[][];
+  /** Horizontal edges: (N_rows + 1) rows x N_cols columns. */
+  horEdges: number[][];
+  /** Vertical edges: N_rows rows x (N_cols + 1) columns. */
+  vertEdges: number[][];
+
+  constructor(rows: number, cols: number) {
+    this.squares = Array.from({ length: rows }, () => Array<number>(cols).fill(UNKNOWN_SQUARE));
+    this.horEdges = Array.from({ length: rows + 1 }, () => Array<number>(cols).fill(0));
+    this.vertEdges = Array.from({ length: rows }, () => Array<number>(cols + 1).fill(0));
+  }
+
+  /** Returns a deep copy of the board; mutating it does not affect this board. */
+  clone(): SlitherlinkBoard {
+    const copy = new SlitherlinkBoard(this.squares.length, this.horEdges[0]?.length ?? 0);
+    copy.squares = this.squares.map((row) => [...row]);
+    copy.horEdges = this.horEdges.map((row) => [...row]);
+    copy.vertEdges = this.vertEdges.map((row) => [...row]);
+    return copy;
+  }
+
+  /** Counts the edges equal to 1 around each square. */
+  calcClues(): number[][] {
+    return this.squares.map((row, rowIndex) =>
+      row.map((_square, colIndex) => {
+        const top = this.horEdges[rowIndex][colIndex] === 1 ? 1 : 0;
+        const bottom = this.horEdges[rowIndex + 1][colIndex] === 1 ? 1 : 0;
+        const left = this.vertEdges[rowIndex][colIndex] === 1 ? 1 : 0;
+        const right = this.vertEdges[rowIndex][colIndex + 1] === 1 ? 1 : 0;
+        return top + bottom + left + right;
+      })
+    );
+  }
+
+  /**
+   * Returns true when the dot at (x, y) has at least one connected edge.
+   * (0, 0) is the top-left dot and (N, N) the bottom-right dot.
+   */
+  isDotConnected(x: number, y: number): boolean {
+    const rows = this.squares.length;
+    const cols = this.squares[0]?.length ?? 0;
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x > cols || y > rows) return false;
+
+    const up = y > 0 && this.vertEdges[y - 1][x] === 1;
+    const down = y < rows && this.vertEdges[y][x] === 1;
+    const left = x > 0 && this.horEdges[y][x - 1] === 1;
+    const right = x < cols && this.horEdges[y][x] === 1;
+    return up || down || left || right;
+  }
+}
+
+/** Helpers for converting Slitherlink solver data into boards. */
+export class SlitherlinkBoardHelper {
+  /** Builds a board containing the solution's inside squares and boundary edges. */
+  static createSolutionBoard(solution: boolean[][]): SlitherlinkBoard {
+    const n = solution.length;
+    const board = new SlitherlinkBoard(n, n);
+    board.squares = solution.map((row) => row.map((inside) => (inside ? INSIDE_SQUARE : OUTSIDE_SQUARE)));
+
+    for (let row = 0; row <= n; row++) {
+      for (let col = 0; col < n; col++) {
+        const above = row > 0 ? solution[row - 1][col] : false;
+        const below = row < n ? solution[row][col] : false;
+        board.horEdges[row][col] = above !== below ? 1 : 0;
+      }
+    }
+
+    for (let row = 0; row < n; row++) {
+      for (let col = 0; col <= n; col++) {
+        const left = col > 0 ? solution[row][col - 1] : false;
+        const right = col < n ? solution[row][col] : false;
+        board.vertEdges[row][col] = left !== right ? 1 : 0;
+      }
+    }
+
+    return board;
+  }
+}
+
+/** Returns the clue for each square: the number of its surrounding edges equal to 1. */
+export function calcClues(board: SlitherlinkBoard): number[][] {
+  return board.calcClues();
+}
+
+/** Returns true when the dot at (x, y) has at least one connected edge. */
+export function isDotConnected(board: SlitherlinkBoard, x: number, y: number): boolean {
+  return board.isDotConnected(x, y);
+}

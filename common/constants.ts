@@ -1,0 +1,10 @@
+export const OUTSIDE_COLOR = "hsl(42 39% 89% / 1)";
+export const INSIDE_COLOR = "#d2b48c";
+export const BACKGROUND_COLOR = "hsl(42 39% 94% / 1)";
+export const DOT_COLOR = "#2b2b2b";
+export const UNCONNECTED_DOT_COLOR = "hsl(42 39% 84% / 1)";
+export const LINE_COLOR = "#2b2b2b";
+export const CROSS_COLOR = "red";
+export const CLUE_COLOR = "#1f1f1f";
+export const SOLUTION_INSIDE_COLOR = "#e6e6e6";
+export const SOLUTION_LINE_COLOR = "lightgray";

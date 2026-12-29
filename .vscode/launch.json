@@ -1,0 +1,30 @@
+{
+  // Use IntelliSense to learn about possible attributes.
+  // Hover to view descriptions of existing attributes.
+  // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Run current file",
+      "skipFiles": ["<node_internals>/**"],
+      "args": ["${file}"],
+      "env": {},
+      "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/tsx",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Test current file",
+      "skipFiles": ["<node_internals>/**"],
+      "args": ["${file}", "--run", "--test-timeout=300000", "--reporter=dot"],
+      "runtimeArgs": [],
+      "smartStep": true,
+      "env": { "DEBUG": "" },
+      "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/vitest",
+      "console": "integratedTerminal"
+    }
+  ]
+}

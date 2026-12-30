@@ -1,13 +1,15 @@
 import * as THREE from "three";
 
+import { createGroundMaterial, GROUND_COLORS } from "./materials/GroundMaterial";
 import { createRoundHayBaleStack, createSquareHayBaleStack } from "./HayBale";
 import { Barrel } from "./Barrel";
 import { Bucket } from "./Bucket";
-import { DRIED_GRASS_MATERIAL } from "./materials/DriedGrassMaterial";
 import { MarketStall } from "./MarketStall";
 import { Tree } from "./Tree";
 import { Well } from "./Well";
 import { WoodBox } from "./WoodBox";
+
+const COURT_YARD_GROUND_MATERIAL = createGroundMaterial({ color: GROUND_COLORS.dryGrass });
 
 const ASSET_KINDS = [
   "marketStall",
@@ -119,7 +121,7 @@ export class CourtYard extends THREE.Group {
     this.name = "CourtYard";
 
     this.groundGeometry = new THREE.PlaneGeometry(size, size);
-    const ground = new THREE.Mesh(this.groundGeometry, DRIED_GRASS_MATERIAL);
+    const ground = new THREE.Mesh(this.groundGeometry, COURT_YARD_GROUND_MATERIAL);
     ground.name = "CourtYardGround";
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;

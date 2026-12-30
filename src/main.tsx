@@ -5,6 +5,7 @@ import ReactDOM from "react-dom/client";
 import { App } from "./App";
 import { BarrelBoxBucketTestPage } from "./threejs/BarrelBoxBucketTestPage";
 import { CourtYardTestPage } from "./threejs/CourtYardTestPage";
+import { GroundMaterialTestPage } from "./threejs/GroundMaterialTestPage";
 import { HayBaleTestPage } from "./threejs/HayBaleTestPage";
 import { MarketStallTestPage } from "./threejs/MarketStallTestPage";
 import { ThreeJsApp } from "./threejs/ThreeJsApp";
@@ -35,6 +36,7 @@ ReactDOM.createRoot(document.getElementById("root") as Element).render(
         <Route path="/tree" element={<TreeTestPage />} />
         <Route path="/barrel-box-bucket" element={<BarrelBoxBucketTestPage />} />
         <Route path="/courtyard" element={<CourtYardTestPage />} />
+        <Route path="/ground" element={<GroundMaterialTestPage />} />
         <Route path="/haybale" element={<HayBaleTestPage />} />
         <Route path="/marketstall" element={<MarketStallTestPage />} />
         <Route path="/tower" element={<TowerTestPage />} />

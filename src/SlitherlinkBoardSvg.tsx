@@ -71,8 +71,8 @@ export const getNextEdgeState = (state: number): number => {
 };
 
 export const getNextSquareState = (square: number): number => {
-  if (square === UNKNOWN_SQUARE) return OUTSIDE_SQUARE;
-  if (square === OUTSIDE_SQUARE) return INSIDE_SQUARE;
+  if (square === UNKNOWN_SQUARE) return INSIDE_SQUARE;
+  if (square === INSIDE_SQUARE) return OUTSIDE_SQUARE;
   return UNKNOWN_SQUARE;
 };
 

@@ -61,7 +61,7 @@ describe("SlitherlinkBoardSvg interactions", () => {
     return clues;
   };
 
-  it("cycles a square through unknown, outside and inside on click", () => {
+  it("cycles a square through unknown, inside and outside on click", () => {
     act(() => {
       root.render(createElement(SlitherlinkBoardSvg, { board: new SlitherlinkBoard(1, 1) }));
     });
@@ -71,10 +71,10 @@ describe("SlitherlinkBoardSvg interactions", () => {
     expect(squareFill()).toBe(BACKGROUND_COLOR);
 
     click(attrSelector("data-square", "0-0"));
-    expect(squareFill()).toBe(OUTSIDE_COLOR);
+    expect(squareFill()).toBe(INSIDE_COLOR);
 
     click(attrSelector("data-square", "0-0"));
-    expect(squareFill()).toBe(INSIDE_COLOR);
+    expect(squareFill()).toBe(OUTSIDE_COLOR);
 
     click(attrSelector("data-square", "0-0"));
     expect(squareFill()).toBe(BACKGROUND_COLOR);
@@ -211,7 +211,7 @@ describe("SlitherlinkBoardSvg interactions", () => {
     expect(solutionContainer.querySelector("[data-edge-line]")?.getAttribute("stroke")).toBe(SOLUTION_LINE_COLOR);
 
     click(attrSelector("data-square", "0-0"));
-    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(OUTSIDE_COLOR);
+    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(INSIDE_COLOR);
   });
 
   it("uses the seed query parameter and leaves it in the URL", () => {
@@ -247,7 +247,7 @@ describe("SlitherlinkBoardSvg interactions", () => {
     expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(BACKGROUND_COLOR);
 
     click(attrSelector("data-square", "0-0"));
-    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(OUTSIDE_COLOR);
+    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(INSIDE_COLOR);
     expect(button("Undo").disabled).toBe(false);
 
     click(attrSelector("data-hor-edge", "0-0"));
@@ -257,7 +257,7 @@ describe("SlitherlinkBoardSvg interactions", () => {
       button("Undo").dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     expect(container.querySelector(attrSelector("data-edge-line", "hor-0-0"))).toBeNull();
-    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(OUTSIDE_COLOR);
+    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(INSIDE_COLOR);
 
     act(() => {
       button("Undo").dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -275,7 +275,7 @@ describe("SlitherlinkBoardSvg interactions", () => {
     click(attrSelector("data-square", "0-0"));
     click(attrSelector("data-hor-edge", "0-0"));
     expect(button("Clear").disabled).toBe(false);
-    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(OUTSIDE_COLOR);
+    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(INSIDE_COLOR);
     expect(container.querySelector(attrSelector("data-edge-line", "hor-0-0"))).not.toBeNull();
 
     act(() => {
@@ -302,7 +302,7 @@ describe("SlitherlinkBoardSvg interactions", () => {
 
     click(attrSelector("data-square", "0-0"));
     click(attrSelector("data-hor-edge", "0-0"));
-    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(OUTSIDE_COLOR);
+    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(INSIDE_COLOR);
     expect(container.querySelector(attrSelector("data-edge-line", "hor-0-0"))).not.toBeNull();
 
     const stored = window.localStorage.getItem(MOVE_HISTORY_STORAGE_KEY);
@@ -324,7 +324,7 @@ describe("SlitherlinkBoardSvg interactions", () => {
       root.render(createElement(App));
     });
 
-    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(OUTSIDE_COLOR);
+    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(INSIDE_COLOR);
     expect(container.querySelector(attrSelector("data-edge-line", "hor-0-0"))).not.toBeNull();
     expect(button("Undo").disabled).toBe(false);
 

@@ -5,19 +5,19 @@ import {
   getMove,
   getOrCreateSeed,
   loadMoveHistory,
-  type Move,
   MOVE_HISTORY_STORAGE_KEY,
 } from "../App";
-import { generateUniquePuzzle, INSIDE_SQUARE, isDotConnected, SlitherlinkBoard } from "../../common";
+import { generateUniquePuzzle, INSIDE_SQUARE, isDotConnected, type Move, pushMove, SlitherlinkBoard } from "../../common";
 import { getNextEdgeState, getNextSquareState } from "../SlitherlinkBoardSvg";
 import { useEffect, useRef, useState } from "react";
-import { DRIED_GRASS_MATERIAL } from "./assets/materials/DriedGrassMaterial";
+import { CourtYard } from "./assets/CourtYard";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { GRASS_MATERIAL } from "./assets/materials/GrassMaterial";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import styled from "@emotion/styled";
 import { Tower } from "./assets/Tower";
 import { Wall } from "./assets/Wall";
+import { WebGPURenderer } from "three/webgpu";
 
 const StyledApp = styled.div(
   () => `
@@ -104,7 +104,8 @@ export function ThreeJsApp() {
     const rows = puzzle.clues.length;
     const cols = puzzle.clues[0]?.length ?? 0;
     const worldX = (x: number): number => x - cols / 2;
-    const worldZ = (y: number): number => y - rows / 2;
+    // Board y runs top-to-bottom, so map it to world -Z to keep the same orientation.
+    const worldZ = (y: number): number => rows / 2 - y;
 
     const gridY = 0.03;
     const gridWidth = 0.08;
@@ -204,20 +205,16 @@ export function ThreeJsApp() {
     boardGroup.name = "board";
     scene.add(boardGroup);
 
-    const driedGrassGeometry = new THREE.PlaneGeometry(1, 1);
-    driedGrassGeometry.rotateX(-Math.PI / 2);
-    const driedGrassMeshes: THREE.Mesh[][] = [];
-    for (let y = 0; y < rows; y++) {
-      const row: THREE.Mesh[] = [];
-      for (let x = 0; x < cols; x++) {
-        const driedGrass = new THREE.Mesh(driedGrassGeometry, DRIED_GRASS_MATERIAL);
-        driedGrass.position.set(worldX(x + 0.5), 0.001, worldZ(y + 0.5));
-        driedGrass.receiveShadow = true;
-        boardGroup.add(driedGrass);
-        row.push(driedGrass);
-      }
-      driedGrassMeshes.push(row);
-    }
+    const courtYards: (CourtYard | null)[][] = Array.from({ length: rows }, () =>
+      Array<CourtYard | null>(cols).fill(null)
+    );
+
+    const addCourtYard = (col: number, row: number): CourtYard => {
+      const courtYard = new CourtYard(`${seed}-${col},${row}`);
+      courtYard.position.set(worldX(col + 0.5), 0, worldZ(row + 0.5));
+      boardGroup.add(courtYard);
+      return courtYard;
+    };
 
     const towerMeshes: Tower[][] = [];
     for (let y = 0; y <= rows; y++) {
@@ -283,7 +280,13 @@ export function ThreeJsApp() {
     const updateBoard = (currentBoard: SlitherlinkBoard): void => {
       for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
-          driedGrassMeshes[y][x].visible = currentBoard.squares[y][x] === INSIDE_SQUARE;
+          const inside = currentBoard.squares[y][x] === INSIDE_SQUARE;
+          let courtYard = courtYards[y][x];
+          if (inside && courtYard === null) {
+            courtYard = addCourtYard(x, y);
+            courtYards[y][x] = courtYard;
+          }
+          if (courtYard !== null) courtYard.visible = inside;
         }
       }
       for (let y = 0; y <= rows; y++) {
@@ -377,7 +380,6 @@ export function ThreeJsApp() {
     gltfLoader.load("model.glb", (gltf) => {
       const model = gltf.scene;
       const mixer = new THREE.AnimationMixer(model);
-      mixers.push(mixer);
 
       if (colorsMaterial) {
         model.traverse((child) => {
@@ -404,7 +406,9 @@ export function ThreeJsApp() {
         actions.push(action);
       }
 
+      if (actions.length > 0) mixers.push(mixer);
       scene.add(model);
+      requestRender();
     });
 
     // Window sizes
@@ -416,14 +420,15 @@ export function ThreeJsApp() {
     camera.position.y = 6;
     camera.position.z = -12;
     scene.add(camera);
-    gui.add(camera.position, "x", -20, 20, 0.01);
+    gui.add(camera.position, "x", -20, 20, 0.01).onChange(requestRender);
 
     // Controls
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
 
-    // Renderer
-    const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+    // Renderer: HayBale uses node materials, which require the WebGPU renderer
+    // (it falls back to a WebGL 2 backend when WebGPU is unavailable).
+    const renderer = new WebGPURenderer({ canvas: canvas, antialias: true });
     renderer.setSize(sizes.width, sizes.height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
@@ -470,11 +475,12 @@ export function ThreeJsApp() {
       }
       const move = getMove(previousBoard, nextBoard);
       if (move) {
-        setMoveHistory((history) => [...history, move]);
+        setMoveHistory((history) => pushMove(history, move));
       }
       boardRef.current = nextBoard;
       setBoard(nextBoard);
       updateBoard(nextBoard);
+      requestRender();
     };
 
     const handlePointerMove = (event: PointerEvent): void => {
@@ -498,16 +504,28 @@ export function ThreeJsApp() {
       // Update renderer
       renderer.setSize(sizes.width, sizes.height);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      requestRender();
     };
     window.addEventListener("resize", handleResize);
 
-    // Animate
+    // Render on demand: WebGPURenderer is expensive enough that a continuous
+    // animation loop keeps the CPU busy even when nothing changes.
     const clock = new THREE.Clock();
     let animationFrame = 0;
-    const tick = () => {
+    let rendererReady = false;
+
+    function requestRender(): void {
+      if (animationFrame !== 0) return;
+      animationFrame = window.requestAnimationFrame(render);
+    }
+
+    function render(): void {
+      animationFrame = 0;
+      if (!rendererReady) return;
+
       const elapsedTime = clock.getElapsedTime();
 
-      // Update controls
+      // Update controls (damping fires "change", which requests another frame)
       controls.update();
 
       // Update animation mixers
@@ -517,19 +535,32 @@ export function ThreeJsApp() {
 
       // Render
       renderer.render(scene, camera);
+      // WebGPURenderer starts an internal animation loop from render(); stop it
+      // again so nothing keeps running until the next requested frame.
+      (renderer as unknown as { _animation?: { stop(): void } })._animation?.stop();
 
-      // Call tick again on the next frame
-      animationFrame = window.requestAnimationFrame(tick);
-    };
+      if (mixers.length > 0) requestRender();
+    }
 
-    tick();
+    controls.addEventListener("change", requestRender);
+    void renderer.init().then(() => {
+      rendererReady = true;
+      requestRender();
+    });
 
     return () => {
-      window.cancelAnimationFrame(animationFrame);
       window.removeEventListener("resize", handleResize);
       canvas.removeEventListener("pointerdown", handlePointerDown);
       canvas.removeEventListener("pointerup", handlePointerUp);
       canvas.removeEventListener("pointermove", handlePointerMove);
+      controls.removeEventListener("change", requestRender);
+      window.cancelAnimationFrame(animationFrame);
+      for (const row of courtYards) {
+        for (const courtYard of row) {
+          courtYard?.dispose();
+        }
+      }
+      void renderer.dispose();
     };
   }, []);
 

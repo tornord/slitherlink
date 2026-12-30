@@ -5,19 +5,19 @@ import { TOWER_WALL_MATERIAL } from "./materials/WallMaterial";
 const { PI, sin, cos } = Math;
 
 const WINDOW_INNER_MATERIAL = new THREE.MeshStandardMaterial({
-  color: 0x3b2a1a,
+  color: 0x333333,
   roughness: 1,
   metalness: 0,
+  side: THREE.DoubleSide,
 });
 
-// With the material's 2x repeat, this gives the same ~0.4 world-unit texture
-// tile size as the revolved tower body.
-const TOWER_UV_SCALE = 1.25;
-
-const scaleExtrudeUvs = (geometry: THREE.BufferGeometry): void => {
+// ExtrudeGeometry UVs are in world units, while the revolved tower body maps
+// one full turn to u = 0..1. Scaling by 1 / circumference gives extrusions the
+// same texture density as the body.
+const scaleExtrudeUvs = (geometry: THREE.BufferGeometry, uvScale: number): void => {
   const uv = geometry.attributes.uv;
   for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, uv.getX(i) * TOWER_UV_SCALE, uv.getY(i) * TOWER_UV_SCALE);
+    uv.setXY(i, uv.getX(i) * uvScale, uv.getY(i) * uvScale);
   }
   uv.needsUpdate = true;
 };
@@ -34,7 +34,7 @@ const rotateButtressFrontUvs = (geometry: THREE.BufferGeometry): void => {
   uv.needsUpdate = true;
 };
 
-const normalizeBoxUvs = (geometry: THREE.BoxGeometry, w: number, h: number, d: number): void => {
+const normalizeBoxUvs = (geometry: THREE.BoxGeometry, w: number, h: number, d: number, uvScale: number): void => {
   const uv = geometry.attributes.uv;
   const faceScales: [number, number][] = [
     [d, h],
@@ -46,7 +46,7 @@ const normalizeBoxUvs = (geometry: THREE.BoxGeometry, w: number, h: number, d: n
   ];
   for (let i = 0; i < uv.count; i++) {
     const [uScale, vScale] = faceScales[Math.floor(i / 4)];
-    uv.setXY(i, uv.getX(i) * uScale * TOWER_UV_SCALE, uv.getY(i) * vScale * TOWER_UV_SCALE);
+    uv.setXY(i, uv.getX(i) * uScale * uvScale, uv.getY(i) * vScale * uvScale);
   }
   uv.needsUpdate = true;
 };
@@ -73,6 +73,7 @@ export class Tower extends THREE.Group {
     const topR = R * 0.78;
     const bodyH = H * 0.73;
     const radiusAt = (y: number) => baseR + (topR - baseR) * (y / bodyH);
+    const uvScale = 1 / (2 * PI * ((baseR + topR) / 2));
 
     const add = (geometry: THREE.BufferGeometry, name: string) => {
       const mesh = new THREE.Mesh(geometry, TOWER_WALL_MATERIAL);
@@ -103,7 +104,10 @@ export class Tower extends THREE.Group {
 
     // Body, with a low plinth
     revolve([[0, 0], [baseR, 0], [topR, bodyH], [0, bodyH]], "body");
-    revolve([[baseR, 0], [baseR * 1.035, 0], [baseR * 1.025, H * 0.035], [radiusAt(H * 0.045), H * 0.045]], "plinth");
+    revolve(
+      [[baseR, 0], [baseR * 1.035, 0], [baseR * 1.025, H * 0.035], [radiusAt(H * 0.045) - R * 0.01, H * 0.045]],
+      "plinth"
+    );
 
     // Flared collar and parapet ring
     const ringY = H * 0.79;
@@ -113,14 +117,16 @@ export class Tower extends THREE.Group {
     revolve([[topR, bodyH], [R * 0.9, H * 0.775], [R * 0.9, ringY]], "collar");
     revolve([[R * 0.9, ringY], [R, ringY], [R, ringTop], [innerR, ringTop], [innerR, floorY], [0, floorY]], "parapet");
 
-    // Corbels (small brackets under the parapet)
+    // Corbels (small brackets under the parapet). They overlap into the parapet
+    // so the top edge cannot leave a gap.
     const corbels = 16;
-    const corbelGeo = new THREE.BoxGeometry(R * 0.13, H * 0.045, R * 0.17);
-    normalizeBoxUvs(corbelGeo, R * 0.13, H * 0.045, R * 0.17);
+    const corbelHeight = H * 0.045;
+    const corbelGeo = new THREE.BoxGeometry(R * 0.13, corbelHeight, R * 0.17);
+    normalizeBoxUvs(corbelGeo, R * 0.13, corbelHeight, R * 0.17, uvScale);
     for (let i = 0; i < corbels; i++) {
       const a = (i / corbels) * PI * 2;
       const corbel = add(corbelGeo, "corbel");
-      corbel.position.set(sin(a) * R * 0.87, H * 0.767, cos(a) * R * 0.87);
+      corbel.position.set(sin(a) * R * 0.87, ringY - corbelHeight / 2 + H * 0.003, cos(a) * R * 0.87);
       corbel.rotation.y = a;
     }
 
@@ -138,7 +144,7 @@ export class Tower extends THREE.Group {
       merlonShape.lineTo(sin(a) * innerR, -cos(a) * innerR);
     }
     const merlonGeo = new THREE.ExtrudeGeometry(merlonShape, { depth: H - ringTop, bevelEnabled: false });
-    scaleExtrudeUvs(merlonGeo);
+    scaleExtrudeUvs(merlonGeo, uvScale);
     merlonGeo.rotateX(-PI / 2);
     for (let i = 0; i < merlons; i++) {
       const merlon = add(merlonGeo, "merlon");
@@ -156,7 +162,7 @@ export class Tower extends THREE.Group {
     side.lineTo(radiusAt(bh) - R * 0.12, bh);
     side.closePath();
     const buttressGeo = new THREE.ExtrudeGeometry(side, { depth: R * 0.3, bevelEnabled: false });
-    scaleExtrudeUvs(buttressGeo);
+    scaleExtrudeUvs(buttressGeo, uvScale);
     buttressGeo.translate(0, 0, -R * 0.15);
     buttressGeo.rotateY(-PI / 2); // profile now points along +Z
     rotateButtressFrontUvs(buttressGeo);
@@ -182,13 +188,17 @@ export class Tower extends THREE.Group {
 
       const group = new THREE.Group();
       group.name = name;
+      // The dark panel sits in front of the wall and overlaps into the frame so
+      // the whole opening is filled from every angle. Keep its edge inside the
+      // frame thickness (not on the frame's outer boundary) to avoid coplanar,
+      // z-fighting side faces.
       const parts: [THREE.Shape, number, THREE.Material][] = [
         [frame, R * 0.14, TOWER_WALL_MATERIAL],
-        [arch(new THREE.Shape(), w, h), R * 0.08, WINDOW_INNER_MATERIAL],
+        [arch(new THREE.Shape(), w + t, h + t, -t / 2), R * 0.12, WINDOW_INNER_MATERIAL],
       ];
       for (const [shape, depth, material] of parts) {
         const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
-        scaleExtrudeUvs(geometry);
+        scaleExtrudeUvs(geometry, uvScale);
         const mesh = new THREE.Mesh(geometry, material);
         mesh.castShadow = mesh.receiveShadow = true;
         group.add(mesh);
@@ -220,7 +230,7 @@ export class Tower extends THREE.Group {
         s.lineTo(z0, sill + lift);
         s.closePath();
         const g = new THREE.ExtrudeGeometry(s, { depth: thickness, bevelEnabled: false });
-        scaleExtrudeUvs(g);
+        scaleExtrudeUvs(g, uvScale);
         g.rotateY(-PI / 2);
         g.translate(x + thickness / 2, 0, 0);
         add(g, name);
@@ -230,7 +240,7 @@ export class Tower extends THREE.Group {
       const railX = doorW * 0.74;
       const railLift = H * 0.045;
       const postGeo = new THREE.BoxGeometry(R * 0.15, H * 0.035, R * 0.13);
-      normalizeBoxUvs(postGeo, R * 0.15, H * 0.035, R * 0.13);
+      normalizeBoxUvs(postGeo, R * 0.15, H * 0.035, R * 0.13, uvScale);
       for (const x of [-railX, railX]) {
         wedge(x, R * 0.11, railLift, "rail");
         for (let i = 0; i < 4; i++) {

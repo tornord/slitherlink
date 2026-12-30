@@ -2,7 +2,10 @@ import {
   calcClues,
   INSIDE_SQUARE,
   isDotConnected,
+  type Move,
+  MoveKind,
   OUTSIDE_SQUARE,
+  pushMove,
   SlitherlinkBoard,
   SlitherlinkBoardHelper,
   UNKNOWN_SQUARE,
@@ -173,5 +176,16 @@ describe("SlitherlinkBoard", () => {
 
     expect(isDotConnected(board, -1, 0)).toBe(false);
     expect(isDotConnected(board, 3, 2)).toBe(false);
+  });
+
+  it("replaces the last move when the same square or edge is moved again", () => {
+    const first: Move = { kind: MoveKind.Square, row: 1, col: 2, value: OUTSIDE_SQUARE };
+    const second: Move = { ...first, value: INSIDE_SQUARE };
+    const other: Move = { kind: MoveKind.Square, row: 1, col: 1, value: INSIDE_SQUARE };
+    const edge: Move = { kind: MoveKind.HorEdge, row: 1, col: 2, value: 1 };
+
+    expect(pushMove([first], second)).toEqual([second]);
+    expect(pushMove([first], other)).toEqual([first, other]);
+    expect(pushMove([first], edge)).toEqual([first, edge]);
   });
 });

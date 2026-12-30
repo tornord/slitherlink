@@ -2,6 +2,37 @@ export const UNKNOWN_SQUARE = -1;
 export const OUTSIDE_SQUARE = 0;
 export const INSIDE_SQUARE = 1;
 
+export enum MoveKind {
+  Square = "Square",
+  HorEdge = "HorEdge",
+  VertEdge = "VertEdge",
+}
+
+export interface Move {
+  kind: MoveKind;
+  row: number;
+  col: number;
+  /** New value of this square or edge after the move. */
+  value: number;
+}
+
+/**
+ * Adds a move to the history. A move on the same square or edge as the
+ * previous move replaces that entry's value instead of adding a new record.
+ */
+export function pushMove(moveHistory: Move[], move: Move): Move[] {
+  const lastMove = moveHistory[moveHistory.length - 1];
+  if (
+    lastMove !== undefined &&
+    lastMove.kind === move.kind &&
+    lastMove.row === move.row &&
+    lastMove.col === move.col
+  ) {
+    return [...moveHistory.slice(0, -1), move];
+  }
+  return [...moveHistory, move];
+}
+
 /**
  * A rectangular Slitherlink board.
  *

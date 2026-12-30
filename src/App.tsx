@@ -2,29 +2,17 @@ import {
   BACKGROUND_COLOR,
   DEFAULT_BOARD_SIZE,
   generateUniquePuzzle,
+  type Move,
+  MoveKind,
+  pushMove,
   SlitherlinkBoard,
   SlitherlinkBoardHelper,
   SOLUTION_INSIDE_COLOR,
   SOLUTION_LINE_COLOR,
-  UNKNOWN_SQUARE,
 } from "../common";
 import { SlitherlinkBoardSvg, VIEWBOX_SIZE } from "./SlitherlinkBoardSvg";
 import { useEffect, useState } from "react";
 import styled from "@emotion/styled";
-
-export enum MoveKind {
-  Square = "Square",
-  HorEdge = "HorEdge",
-  VertEdge = "VertEdge",
-}
-
-export interface Move {
-  kind: MoveKind;
-  row: number;
-  col: number;
-  fromValue: number | null;
-  toValue: number;
-}
 
 export const MOVE_HISTORY_STORAGE_KEY = "slitherlink-move-history";
 
@@ -36,8 +24,7 @@ const isMove = (value: unknown): value is Move => {
   return (
     typeof move.row === "number" &&
     typeof move.col === "number" &&
-    (move.fromValue === null || typeof move.fromValue === "number") &&
-    typeof move.toValue === "number" &&
+    typeof move.value === "number" &&
     (move.kind === MoveKind.Square || move.kind === MoveKind.HorEdge || move.kind === MoveKind.VertEdge)
   );
 };
@@ -80,7 +67,7 @@ const setMoveValue = (board: SlitherlinkBoard, move: Move, value: number): void 
 export const createBoardFromMoveHistory = (moveHistory: Move[]): SlitherlinkBoard => {
   const board = new SlitherlinkBoard(DEFAULT_BOARD_SIZE, DEFAULT_BOARD_SIZE);
   for (const move of moveHistory) {
-    setMoveValue(board, move, move.toValue);
+    setMoveValue(board, move, move.value);
   }
   return board;
 };
@@ -93,8 +80,7 @@ export const getMove = (previous: SlitherlinkBoard, next: SlitherlinkBoard): Mov
           kind: MoveKind.Square,
           row,
           col,
-          fromValue: previous.squares[row][col],
-          toValue: next.squares[row][col],
+          value: next.squares[row][col],
         };
       }
     }
@@ -107,8 +93,7 @@ export const getMove = (previous: SlitherlinkBoard, next: SlitherlinkBoard): Mov
           kind: MoveKind.HorEdge,
           row,
           col,
-          fromValue: previous.horEdges[row][col],
-          toValue: next.horEdges[row][col],
+          value: next.horEdges[row][col],
         };
       }
     }
@@ -121,8 +106,7 @@ export const getMove = (previous: SlitherlinkBoard, next: SlitherlinkBoard): Mov
           kind: MoveKind.VertEdge,
           row,
           col,
-          fromValue: previous.vertEdges[row][col],
-          toValue: next.vertEdges[row][col],
+          value: next.vertEdges[row][col],
         };
       }
     }
@@ -211,21 +195,19 @@ export function App() {
   const handleBoardChange = (nextBoard: SlitherlinkBoard): void => {
     const move = getMove(board, nextBoard);
     if (move) {
-      setMoveHistory((history) => [...history, move]);
+      setMoveHistory((history) => pushMove(history, move));
     }
     setBoard(nextBoard);
   };
 
   const handleUndo = (): void => {
-    const lastMove = moveHistory[moveHistory.length - 1];
-    if (lastMove === undefined) return;
+    if (moveHistory.length === 0) return;
 
-    const previousBoard = board.clone();
-    const previousValue = lastMove.fromValue ?? (lastMove.kind === MoveKind.Square ? UNKNOWN_SQUARE : 0);
-    setMoveValue(previousBoard, lastMove, previousValue);
-
-    setBoard(previousBoard);
-    setMoveHistory(moveHistory.slice(0, -1));
+    // Moves only store their new value, so reconstruct the previous board by
+    // starting empty and replaying the history without the last move.
+    const previousMoveHistory = moveHistory.slice(0, -1);
+    setBoard(createBoardFromMoveHistory(previousMoveHistory));
+    setMoveHistory(previousMoveHistory);
   };
 
   const handleClear = (): void => {

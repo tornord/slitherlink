@@ -66,7 +66,8 @@ export class Wall extends THREE.Group {
     for (let i = 0; i < corbels; i++) {
       const x = -L / 2 + ((i + 0.5) * L) / corbels;
       for (const s of [-1, 1]) {
-        box((L / corbels) * 0.35, H * 0.05, T * 0.14, x, bodyH - H * 0.05, s * T * 0.56, "corbel");
+        // Overlap slightly into the ledge so the top edge cannot leave a gap.
+        box((L / corbels) * 0.35, H * 0.05 + H * 0.003, T * 0.14, x, bodyH - H * 0.05, s * T * 0.56, "corbel");
       }
     }
 
@@ -77,10 +78,13 @@ export class Wall extends THREE.Group {
     for (const s of [-1, 1]) {
       const z = (s * (deckD - parapetT)) / 2;
       box(L, parapetTop - deckTop, parapetT, 0, deckTop, z, "parapet");
+      const capHeight = H * 0.025;
       for (let i = 0; i < merlons; i++) {
         const x = -L / 2 + merlonW / 2 + i * pitch;
-        box(merlonW, H - parapetTop, parapetT, x, parapetTop, z, "merlon");
-        box(merlonW * 1.08, H * 0.025, parapetT * 1.2, x, H - H * 0.025, z, "cap");
+        // Stop the merlon inside the cap instead of ending on the same plane,
+        // which would make the two top faces z-fight.
+        box(merlonW, H - capHeight / 2 - parapetTop, parapetT, x, parapetTop, z, "merlon");
+        box(merlonW * 1.08, capHeight, parapetT * 1.2, x, H - capHeight, z, "cap");
       }
     }
   }

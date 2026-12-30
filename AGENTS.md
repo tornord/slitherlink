@@ -30,7 +30,7 @@ The app project currently reports two `TS6133` unused-`React` import errors (in 
 
 ## Architecture
 
-**Frontend**: React 19 + Vite 8. Entry point is `src/main.tsx`, which renders an `@emotion/react` `Global` component with inline `css` styles (font, body reset) before `<App />`. `src/App.tsx` is a single `@emotion/styled` component containing an animated SVG heart.
+**Frontend**: React 19 + Vite 8, using three.js for 3D rendering. All client-side code lives in `src/threejs/`: `ThreeJsApp.tsx` plus geometry, material and other asset code under `src/threejs/assets/`. Entry point is `src/main.tsx`, which renders an `@emotion/react` `Global` component with inline `css` styles (font, body reset) and sets up `react-router-dom` routes: `/threejs` → `ThreeJsApp`, `/` and `*` → `App` (`src/App.tsx`, which renders the 2D SVG board via `src/SlitherlinkBoardSvg.tsx`).
 
 **Backend**: Express 5 in `server/index.ts`. Serves `dist/` statically, uses `cors()` and `express.json()`, mounts a router at `/api` with a `POST /search` stub, answers unknown `/api` routes with 404 JSON, and falls back to `dist/index.html` via `app.get("/*path")`. It exports `app` so `server/index.test.ts` can drive it with supertest, and only calls `app.listen` when run directly (`import.meta.main`). No `__dirname` — use ES module `import.meta.url` patterns instead. `dotenv` is a dependency but is not imported anywhere; environment variables and secrets belong in `.env`.
 

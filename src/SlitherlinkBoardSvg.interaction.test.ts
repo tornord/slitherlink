@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
-import { App, MOVE_HISTORY_STORAGE_KEY } from "./App";
+import { App, HISTORY_STORAGE_KEY } from "./App";
 import {
   BACKGROUND_COLOR,
   checkUniqueness,
@@ -47,7 +47,9 @@ describe("SlitherlinkBoardSvg interactions", () => {
   };
 
   const button = (label: string): HTMLButtonElement => {
-    const found = Array.from(container.querySelectorAll("button")).find((candidate) => candidate.textContent === label);
+    const found = Array.from(container.querySelectorAll("button")).find(
+      (candidate) => candidate.textContent?.trim() === label
+    );
     if (found === undefined) throw new Error(`Missing button: ${label}`);
     return found;
   };
@@ -287,11 +289,17 @@ describe("SlitherlinkBoardSvg interactions", () => {
     expect(button("Undo").disabled).toBe(true);
     expect(button("Clear").disabled).toBe(true);
 
-    const stored = window.localStorage.getItem(MOVE_HISTORY_STORAGE_KEY);
+    const stored = window.localStorage.getItem(HISTORY_STORAGE_KEY);
     expect(stored).not.toBeNull();
     if (stored === null) throw new Error("Missing stored move history");
-    const storedValue = JSON.parse(stored) as { moveHistory: unknown[] };
-    expect(storedValue.moveHistory).toEqual([]);
+    const storedHistories = JSON.parse(stored) as Record<
+      string,
+      { index: number; moveHistory: unknown[]; checkpointIndex: number }
+    >;
+    const storedEntries = Object.values(storedHistories);
+    expect(storedEntries).toHaveLength(1);
+    expect(storedEntries[0].moveHistory).toEqual([]);
+    expect(storedEntries[0].checkpointIndex).toBe(-1);
   });
 
   it("stores moveHistory and restores the board after a reload with the same seed", () => {
@@ -305,12 +313,17 @@ describe("SlitherlinkBoardSvg interactions", () => {
     expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(INSIDE_COLOR);
     expect(container.querySelector(attrSelector("data-edge-line", "hor-0-0"))).not.toBeNull();
 
-    const stored = window.localStorage.getItem(MOVE_HISTORY_STORAGE_KEY);
+    const stored = window.localStorage.getItem(HISTORY_STORAGE_KEY);
     expect(stored).not.toBeNull();
     if (stored === null) throw new Error("Missing stored move history");
-    const storedValue = JSON.parse(stored) as { seed: string; moveHistory: unknown[] };
-    expect(storedValue.seed).toBe("beef");
-    expect(storedValue.moveHistory).toHaveLength(2);
+    const storedHistories = JSON.parse(stored) as Record<
+      string,
+      { index: number; moveHistory: unknown[]; checkpointIndex: number }
+    >;
+    expect(Object.keys(storedHistories)).toEqual(["beef"]);
+    expect(storedHistories.beef.index).toBe(0);
+    expect(storedHistories.beef.moveHistory).toHaveLength(2);
+    expect(storedHistories.beef.checkpointIndex).toBe(-1);
 
     // Simulate a page reload with the same URL seed.
     act(() => {
@@ -338,7 +351,7 @@ describe("SlitherlinkBoardSvg interactions", () => {
     expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(BACKGROUND_COLOR);
   });
 
-  it("resets stored moveHistory when the URL seed changes", () => {
+  it("keeps separate history entries with incrementing indexes for each seed", () => {
     window.history.replaceState(null, "", "/?seed=aaaa");
     act(() => {
       root.render(createElement(App));
@@ -360,22 +373,28 @@ describe("SlitherlinkBoardSvg interactions", () => {
 
     expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(BACKGROUND_COLOR);
     expect(button("Undo").disabled).toBe(true);
-    const stored = window.localStorage.getItem(MOVE_HISTORY_STORAGE_KEY);
+    const stored = window.localStorage.getItem(HISTORY_STORAGE_KEY);
     expect(stored).not.toBeNull();
-    if (stored === null) throw new Error("Missing stored move history");
-    const storedValue = JSON.parse(stored) as { seed: string; moveHistory: unknown[] };
-    expect(storedValue.seed).toBe("bbbb");
-    expect(storedValue.moveHistory).toEqual([]);
+    if (stored === null) throw new Error("Missing stored histories");
+    const storedHistories = JSON.parse(stored) as Record<
+      string,
+      { index: number; moveHistory: unknown[]; checkpointIndex: number }
+    >;
+    expect(storedHistories.aaaa.index).toBe(0);
+    expect(storedHistories.aaaa.moveHistory).toHaveLength(1);
+    expect(storedHistories.bbbb.index).toBe(1);
+    expect(storedHistories.bbbb.moveHistory).toEqual([]);
+    expect(storedHistories.bbbb.checkpointIndex).toBe(-1);
   });
 
-  it("starts a new puzzle with a new seed and clears stored moveHistory", () => {
+  it("starts a new puzzle with a new seed while keeping the other histories", () => {
     window.history.replaceState(null, "", "/?seed=aaaa&foo=bar");
     act(() => {
       root.render(createElement(App));
     });
     click(attrSelector("data-square", "0-0"));
     expect(button("Undo").disabled).toBe(false);
-    expect(window.localStorage.getItem(MOVE_HISTORY_STORAGE_KEY)).not.toBeNull();
+    expect(window.localStorage.getItem(HISTORY_STORAGE_KEY)).not.toBeNull();
 
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
@@ -386,6 +405,96 @@ describe("SlitherlinkBoardSvg interactions", () => {
       consoleError.mockRestore();
     }
 
-    expect(window.localStorage.getItem(MOVE_HISTORY_STORAGE_KEY)).toBeNull();
+    const stored = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    expect(stored).not.toBeNull();
+    if (stored === null) throw new Error("Missing stored histories");
+    const storedHistories = JSON.parse(stored) as Record<
+      string,
+      { index: number; moveHistory: unknown[]; checkpointIndex: number }
+    >;
+    expect(storedHistories.aaaa.moveHistory).toHaveLength(1);
+    const newSeed = Object.keys(storedHistories).find((key) => key !== "aaaa");
+    expect(newSeed).toBeDefined();
+    if (newSeed === undefined) throw new Error("Missing new seed history");
+    expect(storedHistories[newSeed].index).toBe(1);
+    expect(storedHistories[newSeed].moveHistory).toEqual([]);
+    expect(storedHistories[newSeed].checkpointIndex).toBe(-1);
+  });
+
+  it("saves a checkpoint and jumps the board back to it", () => {
+    window.history.replaceState(null, "", "/?seed=1234");
+    act(() => {
+      root.render(createElement(App));
+    });
+
+    expect(button("Save").disabled).toBe(true);
+    expect(button("Goto").disabled).toBe(true);
+
+    click(attrSelector("data-square", "0-0"));
+    click(attrSelector("data-square", "0-1"));
+    expect(container.querySelector(attrSelector("data-square", "0-1"))?.getAttribute("fill")).toBe(INSIDE_COLOR);
+
+    act(() => {
+      button("Save").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    // The checkpoint is the current last move, so there is nowhere to jump yet.
+    expect(button("Goto").disabled).toBe(true);
+
+    click(attrSelector("data-square", "0-0"));
+    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(OUTSIDE_COLOR);
+    expect(button("Goto").disabled).toBe(false);
+
+    act(() => {
+      button("Goto").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container.querySelector(attrSelector("data-square", "0-0"))?.getAttribute("fill")).toBe(INSIDE_COLOR);
+    expect(button("Goto").disabled).toBe(true);
+
+    const stored = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    expect(stored).not.toBeNull();
+    if (stored === null) throw new Error("Missing stored histories");
+    const storedHistories = JSON.parse(stored) as Record<
+      string,
+      { index: number; moveHistory: unknown[]; checkpointIndex: number }
+    >;
+    expect(storedHistories["1234"].checkpointIndex).toBe(1);
+    expect(storedHistories["1234"].moveHistory).toHaveLength(2);
+  });
+
+  it("invalidates a checkpoint that would fall beyond the history after undo", () => {
+    window.history.replaceState(null, "", "/?seed=1234");
+    act(() => {
+      root.render(createElement(App));
+    });
+
+    click(attrSelector("data-square", "0-0"));
+    click(attrSelector("data-square", "0-1"));
+    act(() => {
+      button("Save").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(button("Goto").disabled).toBe(true);
+
+    click(attrSelector("data-square", "0-0"));
+    expect(button("Goto").disabled).toBe(false);
+
+    act(() => {
+      button("Undo").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    // Back at the checkpoint itself, so there is still nothing to jump to.
+    expect(button("Goto").disabled).toBe(true);
+
+    act(() => {
+      button("Undo").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(button("Goto").disabled).toBe(true);
+
+    const stored = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    expect(stored).not.toBeNull();
+    if (stored === null) throw new Error("Missing stored histories");
+    const storedHistories = JSON.parse(stored) as Record<
+      string,
+      { index: number; moveHistory: unknown[]; checkpointIndex: number }
+    >;
+    expect(storedHistories["1234"].checkpointIndex).toBe(-1);
   });
 });

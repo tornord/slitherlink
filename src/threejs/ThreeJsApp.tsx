@@ -4,11 +4,11 @@ import {
   createBoardFromMoveHistory,
   getMove,
   getOrCreateSeed,
-  loadMoveHistory,
-  MOVE_HISTORY_STORAGE_KEY,
+  loadHistory,
+  saveHistory,
 } from "../App";
 import { createGroundMaterial, GROUND_COLORS } from "./assets/materials/GroundMaterial";
-import { generateUniquePuzzle, type Move, pushMove } from "../../common";
+import { generateUniquePuzzle, pushMove } from "../../common";
 import { useEffect, useRef, useState } from "react";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -31,20 +31,38 @@ const StyledApp = styled.div(
   `
 );
 
+const StyledBoardLink = styled.a`
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 1;
+  padding: 8px 16px;
+  border: 1px solid #2b2b2b;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #2b2b2b;
+  font-size: 16px;
+  text-decoration: none;
+
+  &:hover {
+    background: #f0ede6;
+  }
+`;
+
 export function ThreeJsApp() {
   const ref = useRef<HTMLCanvasElement>(null);
   const [seed] = useState(() => getOrCreateSeed());
   const [puzzle] = useState(() => generateUniquePuzzle(seed));
-  const [moveHistory, setMoveHistory] = useState<Move[]>(() => loadMoveHistory(seed));
-  const [board, setBoard] = useState(() => createBoardFromMoveHistory(moveHistory));
+  const [history, setHistory] = useState(() => loadHistory(seed));
+  const [board, setBoard] = useState(() => createBoardFromMoveHistory(history.moveHistory));
   const boardRef = useRef(board);
   boardRef.current = board;
   const boardViewRef = useRef<SlitherlinkBoardThreeJs | null>(null);
   const requestRenderRef = useRef<() => void>(() => {});
 
   useEffect(() => {
-    window.localStorage.setItem(MOVE_HISTORY_STORAGE_KEY, JSON.stringify({ seed, moveHistory }));
-  }, [seed, moveHistory]);
+    saveHistory(seed, history);
+  }, [seed, history]);
 
   // Keeps the 3D board in sync with React state (clicks, and later undo or reset)
   useEffect(() => {
@@ -97,7 +115,10 @@ export function ThreeJsApp() {
       onBoardChange: (next, previous) => {
         const move = getMove(previous, next);
         if (move) {
-          setMoveHistory((history) => pushMove(history, move));
+          setHistory((current) => ({
+            ...current,
+            moveHistory: pushMove(current.moveHistory, move),
+          }));
         }
         boardRef.current = next;
         setBoard(next);
@@ -151,6 +172,10 @@ export function ThreeJsApp() {
     // Controls
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
+    // Orbit around a point just above the ground and stop at the horizon, so
+    // the camera can never be orbited below y = 0.2.
+    controls.target.set(0, 0.2, 0);
+    controls.maxPolarAngle = Math.PI / 2;
 
     // Board clicks
     boardView.connect(canvas, camera);
@@ -241,6 +266,7 @@ export function ThreeJsApp() {
   return (
     <StyledApp>
       <canvas ref={ref} className="webgl"></canvas>
+      <StyledBoardLink href={`/?seed=${encodeURIComponent(seed)}`}>2D</StyledBoardLink>
     </StyledApp>
   );
 }

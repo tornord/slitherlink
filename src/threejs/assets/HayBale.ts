@@ -10,7 +10,7 @@ import {
   float,
   length,
   mix,
-  mx_noise_float,
+  mx_noise_float as mxNoiseFloat,
   normalLocal,
   normalView,
   positionLocal,
@@ -128,14 +128,14 @@ export class HayBale extends THREE.Group {
     const material = new MeshStandardNodeMaterial({ metalness: 0 });
     const p = positionLocal.div(unit * HAY_PATTERN_SCALE); // pattern scales with the bale
     const offset = vec3(seed * 7.13, seed * 3.71, seed * 5.29);
-    const noise = (scale: Node<"vec3">) => mx_noise_float(p.mul(scale).add(offset));
+    const noise = (scale: Node<"vec3">) => mxNoiseFloat(p.mul(scale).add(offset));
 
     // Fibres: stretched noise. Square bales run along Z, round bales wrap around X.
     const stretch = round ? vec3(38, 3, 3) : vec3(34, 34, 3);
     const warp = noise(vec3(3, 3, 3)).mul(0.04);
     const q = p.add(warp);
-    const fibreA = mx_noise_float(q.mul(stretch).add(offset));
-    const fibreB = mx_noise_float(q.mul(stretch.mul(1.9)).add(offset.mul(2)));
+    const fibreA = mxNoiseFloat(q.mul(stretch).add(offset));
+    const fibreB = mxNoiseFloat(q.mul(stretch.mul(1.9)).add(offset.mul(2)));
     let fibres = fibreA.mul(0.65).add(fibreB.mul(0.35));
 
     // Cut ends: stalk ends on square bales, a rolled spiral on round ones

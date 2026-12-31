@@ -12,11 +12,18 @@ import {
 } from "../common";
 import { SlitherlinkBoardSvg, VIEWBOX_SIZE } from "./SlitherlinkBoardSvg";
 import { useEffect, useState } from "react";
+import Checkpoint from "./Checkpoint";
 import styled from "@emotion/styled";
 
-export const MOVE_HISTORY_STORAGE_KEY = "slitherlink-move-history";
+export const HISTORY_STORAGE_KEY = "history";
 
-type StoredMoveHistory = { seed: string; moveHistory: Move[] };
+export type History = {
+  index: number;
+  moveHistory: Move[];
+  checkpointIndex: number;
+};
+
+type Histories = Record<string, History>;
 
 const isMove = (value: unknown): value is Move => {
   if (typeof value !== "object" || value === null) return false;
@@ -29,29 +36,57 @@ const isMove = (value: unknown): value is Move => {
   );
 };
 
-export const loadMoveHistory = (seed: string): Move[] => {
+const isHistory = (value: unknown): value is History => {
+  if (typeof value !== "object" || value === null) return false;
+  const history = value as Record<string, unknown>;
+  return (
+    typeof history.index === "number" &&
+    Array.isArray(history.moveHistory) &&
+    history.moveHistory.every(isMove) &&
+    typeof history.checkpointIndex === "number"
+  );
+};
+
+const loadHistories = (): Histories => {
   try {
-    const stored = window.localStorage.getItem(MOVE_HISTORY_STORAGE_KEY);
-    if (stored === null) return [];
+    const stored = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (stored === null) return {};
     const parsed = JSON.parse(stored) as unknown;
-    if (typeof parsed !== "object" || parsed === null) {
-      window.localStorage.removeItem(MOVE_HISTORY_STORAGE_KEY);
-      return [];
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      window.localStorage.removeItem(HISTORY_STORAGE_KEY);
+      return {};
     }
-    const storedValue = parsed as Partial<StoredMoveHistory>;
-    if (
-      storedValue.seed !== seed ||
-      !Array.isArray(storedValue.moveHistory) ||
-      !storedValue.moveHistory.every(isMove)
-    ) {
-      window.localStorage.removeItem(MOVE_HISTORY_STORAGE_KEY);
-      return [];
+    const histories: Histories = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (!isHistory(value)) {
+        window.localStorage.removeItem(HISTORY_STORAGE_KEY);
+        return {};
+      }
+      histories[key] = value;
     }
-    return storedValue.moveHistory;
+    return histories;
   } catch {
-    window.localStorage.removeItem(MOVE_HISTORY_STORAGE_KEY);
-    return [];
+    window.localStorage.removeItem(HISTORY_STORAGE_KEY);
+    return {};
   }
+};
+
+export const loadHistory = (seed: string): History => {
+  const histories = loadHistories();
+  const existing = histories[seed];
+  if (existing !== undefined) return existing;
+
+  const maxIndex = Object.values(histories).reduce((max, history) => Math.max(max, history.index), -1);
+  const history: History = { index: maxIndex + 1, moveHistory: [], checkpointIndex: -1 };
+  histories[seed] = history;
+  window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(histories));
+  return history;
+};
+
+export const saveHistory = (seed: string, history: History): void => {
+  const histories = loadHistories();
+  histories[seed] = history;
+  window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(histories));
 };
 
 const setMoveValue = (board: SlitherlinkBoard, move: Move, value: number): void => {
@@ -153,10 +188,15 @@ const StyledBoardColumn = styled.div`
 `;
 
 const StyledActionButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 8px 16px;
-  border: 1px solid #2b2b2b;
-  border-radius: 4px;
-  background: #ffffff;
+  border: 2px solid hsl(32deg 54% 75%);
+  border-radius: 0.25rem;
+  background: hsl(32deg 54% 80%);
+  color: #444;
+  text-decoration: none;
   cursor: pointer;
   font-size: 16px;
   -webkit-user-select: none;
@@ -168,8 +208,12 @@ const StyledActionButton = styled.button`
   }
 `;
 
+const StyledActionLink = StyledActionButton.withComponent("a");
+
 const StyledButtonRow = styled.div`
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 `;
 
@@ -181,13 +225,15 @@ const StyledSolutionBoard = styled.div`
 export function App() {
   const [seed] = useState(() => getOrCreateSeed());
   const [puzzle] = useState(() => generateUniquePuzzle(seed));
-  const [moveHistory, setMoveHistory] = useState<Move[]>(() => loadMoveHistory(seed));
-  const [board, setBoard] = useState(() => createBoardFromMoveHistory(moveHistory));
+  const [history, setHistory] = useState<History>(() => loadHistory(seed));
+  const [board, setBoard] = useState(() => createBoardFromMoveHistory(history.moveHistory));
   const [showSolution, setShowSolution] = useState(false);
+  const { moveHistory, checkpointIndex } = history;
+  const canGotoCheckpoint = checkpointIndex >= 0 && checkpointIndex < moveHistory.length - 1;
 
   useEffect(() => {
-    window.localStorage.setItem(MOVE_HISTORY_STORAGE_KEY, JSON.stringify({ seed, moveHistory }));
-  }, [seed, moveHistory]);
+    saveHistory(seed, history);
+  }, [seed, history]);
 
   const solutionBoard = SlitherlinkBoardHelper.createSolutionBoard(puzzle.solution);
   const solutionClues = puzzle.solution.map((row) => row.map(() => -1));
@@ -195,7 +241,10 @@ export function App() {
   const handleBoardChange = (nextBoard: SlitherlinkBoard): void => {
     const move = getMove(board, nextBoard);
     if (move) {
-      setMoveHistory((history) => pushMove(history, move));
+      setHistory((current) => ({
+        ...current,
+        moveHistory: pushMove(current.moveHistory, move),
+      }));
     }
     setBoard(nextBoard);
   };
@@ -207,12 +256,29 @@ export function App() {
     // starting empty and replaying the history without the last move.
     const previousMoveHistory = moveHistory.slice(0, -1);
     setBoard(createBoardFromMoveHistory(previousMoveHistory));
-    setMoveHistory(previousMoveHistory);
+    setHistory((current) => ({
+      ...current,
+      moveHistory: previousMoveHistory,
+      checkpointIndex: current.checkpointIndex >= previousMoveHistory.length ? -1 : current.checkpointIndex,
+    }));
   };
 
   const handleClear = (): void => {
     setBoard(new SlitherlinkBoard(DEFAULT_BOARD_SIZE, DEFAULT_BOARD_SIZE));
-    setMoveHistory([]);
+    setHistory((current) => ({ ...current, moveHistory: [], checkpointIndex: -1 }));
+  };
+
+  const handleSaveCheckpoint = (): void => {
+    if (moveHistory.length === 0) return;
+    setHistory((current) => ({ ...current, checkpointIndex: current.moveHistory.length - 1 }));
+  };
+
+  const handleGotoCheckpoint = (): void => {
+    if (!canGotoCheckpoint) return;
+
+    const checkpointHistory = moveHistory.slice(0, checkpointIndex + 1);
+    setBoard(createBoardFromMoveHistory(checkpointHistory));
+    setHistory((current) => ({ ...current, moveHistory: checkpointHistory }));
   };
 
   const handleNewPuzzle = (): void => {
@@ -221,7 +287,7 @@ export function App() {
       newSeed = createSeed();
     }
 
-    window.localStorage.removeItem(MOVE_HISTORY_STORAGE_KEY);
+    loadHistory(newSeed);
     const url = new URL(window.location.href);
     url.searchParams.set("seed", newSeed);
     window.location.assign(url.toString());
@@ -241,9 +307,20 @@ export function App() {
           <StyledActionButton type="button" onClick={handleClear} disabled={moveHistory.length === 0}>
             Clear
           </StyledActionButton>
+          <StyledActionButton type="button" onClick={handleSaveCheckpoint} disabled={moveHistory.length === 0}>
+            Save <Checkpoint size={20} />
+          </StyledActionButton>
+          <StyledActionButton
+            type="button"
+            onClick={handleGotoCheckpoint}
+            disabled={!canGotoCheckpoint}
+          >
+            Goto <Checkpoint size={20} />
+          </StyledActionButton>
           <StyledActionButton type="button" onClick={handleNewPuzzle}>
             New puzzle
           </StyledActionButton>
+          <StyledActionLink href={`/threejs/?seed=${encodeURIComponent(seed)}`}>3D</StyledActionLink>
         </StyledButtonRow>
         {showSolution ? (
           <StyledSolutionBoard data-solution-board="true">

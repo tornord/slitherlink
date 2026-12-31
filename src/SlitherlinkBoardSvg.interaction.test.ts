@@ -497,4 +497,33 @@ describe("SlitherlinkBoardSvg interactions", () => {
     >;
     expect(storedHistories["1234"].checkpointIndex).toBe(-1);
   });
+
+  it("fills in derived edges with the Fill in button and adds the moves to history", () => {
+    window.history.replaceState(null, "", "/?seed=1234");
+    act(() => {
+      root.render(createElement(App));
+    });
+
+    click(attrSelector("data-square", "0-0"));
+    click(attrSelector("data-square", "0-1"));
+    click(attrSelector("data-square", "0-1"));
+
+    expect(container.querySelector(attrSelector("data-edge-line", "hor-0-0"))).toBeNull();
+    act(() => {
+      button("Fill in").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container.querySelector(attrSelector("data-edge-line", "hor-0-0"))).not.toBeNull();
+    expect(container.querySelector(attrSelector("data-edge-line", "vert-0-0"))).not.toBeNull();
+    expect(container.querySelector(attrSelector("data-edge-line", "vert-0-1"))).not.toBeNull();
+
+    const stored = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    expect(stored).not.toBeNull();
+    if (stored === null) throw new Error("Missing stored histories");
+    const storedHistories = JSON.parse(stored) as Record<
+      string,
+      { index: number; moveHistory: unknown[]; checkpointIndex: number }
+    >;
+    expect(storedHistories["1234"].moveHistory).toHaveLength(5);
+  });
 });

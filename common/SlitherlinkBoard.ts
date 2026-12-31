@@ -129,3 +129,90 @@ export function calcClues(board: SlitherlinkBoard): number[][] {
 export function isDotConnected(board: SlitherlinkBoard, x: number, y: number): boolean {
   return board.isDotConnected(x, y);
 }
+
+
+/**
+ * Fills in forced squares and edges by propagating what is already known.
+ * Returns the resulting moves in order; the input board is not modified.
+ * Outside the board is treated as an outside square.
+ */
+export function fillIn(board: SlitherlinkBoard): Move[] {
+  const filled = board.clone();
+  const rows = filled.squares.length;
+  const cols = filled.squares[0]?.length ?? 0;
+  const moves: Move[] = [];
+
+  const squareAt = (row: number, col: number): number => {
+    if (row < 0 || row >= rows || col < 0 || col >= cols) return OUTSIDE_SQUARE;
+    return filled.squares[row][col];
+  };
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+
+    // Horizontal edges first.
+    for (let row = 0; row <= rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const edge = filled.horEdges[row][col];
+        const above = squareAt(row - 1, col);
+        const below = squareAt(row, col);
+
+        if (above !== UNKNOWN_SQUARE && below !== UNKNOWN_SQUARE) {
+          if (edge !== 0) continue;
+          const value = above === below ? 0 : 1;
+          if (value !== edge) {
+            filled.horEdges[row][col] = value;
+            moves.push({ kind: MoveKind.HorEdge, row, col, value });
+            changed = true;
+          }
+        } else if (edge !== 0) {
+          if (above !== UNKNOWN_SQUARE && row < rows) {
+            const value = edge === 1 ? 1 - above : above;
+            filled.squares[row][col] = value;
+            moves.push({ kind: MoveKind.Square, row, col, value });
+            changed = true;
+          } else if (below !== UNKNOWN_SQUARE && row > 0) {
+            const value = edge === 1 ? 1 - below : below;
+            filled.squares[row - 1][col] = value;
+            moves.push({ kind: MoveKind.Square, row: row - 1, col, value });
+            changed = true;
+          }
+        }
+      }
+    }
+
+    // Then vertical edges.
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col <= cols; col++) {
+        const edge = filled.vertEdges[row][col];
+        const left = squareAt(row, col - 1);
+        const right = squareAt(row, col);
+
+        if (left !== UNKNOWN_SQUARE && right !== UNKNOWN_SQUARE) {
+          if (edge !== 0) continue;
+          const value = left === right ? 0 : 1;
+          if (value !== edge) {
+            filled.vertEdges[row][col] = value;
+            moves.push({ kind: MoveKind.VertEdge, row, col, value });
+            changed = true;
+          }
+        } else if (edge !== 0) {
+          if (left !== UNKNOWN_SQUARE && col < cols) {
+            const value = edge === 1 ? 1 - left : left;
+            filled.squares[row][col] = value;
+            moves.push({ kind: MoveKind.Square, row, col, value });
+            changed = true;
+          } else if (right !== UNKNOWN_SQUARE && col > 0) {
+            const value = edge === 1 ? 1 - right : right;
+            filled.squares[row][col - 1] = value;
+            moves.push({ kind: MoveKind.Square, row, col: col - 1, value });
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+
+  return moves;
+}

@@ -1,5 +1,6 @@
 import {
   calcClues,
+  fillIn,
   INSIDE_SQUARE,
   isDotConnected,
   type Move,
@@ -187,5 +188,51 @@ describe("SlitherlinkBoard", () => {
     expect(pushMove([first], second)).toEqual([second]);
     expect(pushMove([first], other)).toEqual([first, other]);
     expect(pushMove([first], edge)).toEqual([first, edge]);
+  });
+
+  it("fillIn derives edges from known squares and border sides without mutating the input", () => {
+    const board = new SlitherlinkBoard(5, 5);
+    board.squares[0][0] = INSIDE_SQUARE;
+    board.squares[0][1] = OUTSIDE_SQUARE;
+
+    expect(fillIn(board)).toEqual([
+      { kind: MoveKind.HorEdge, row: 0, col: 0, value: 1 },
+      { kind: MoveKind.VertEdge, row: 0, col: 0, value: 1 },
+      { kind: MoveKind.VertEdge, row: 0, col: 1, value: 1 },
+    ]);
+    expect(board.horEdges[0][0]).toBe(0);
+    expect(board.vertEdges[0][0]).toBe(0);
+    expect(board.vertEdges[0][1]).toBe(0);
+  });
+
+  it("fillIn repeatedly propagates a known edge to a square and its new edges", () => {
+    const board = new SlitherlinkBoard(2, 2);
+    board.squares[0][0] = INSIDE_SQUARE;
+    board.vertEdges[0][1] = 1;
+
+    expect(fillIn(board)).toEqual([
+      { kind: MoveKind.HorEdge, row: 0, col: 0, value: 1 },
+      { kind: MoveKind.VertEdge, row: 0, col: 0, value: 1 },
+      { kind: MoveKind.Square, row: 0, col: 1, value: OUTSIDE_SQUARE },
+    ]);
+  });
+
+  it("fillIn treats a crossed edge as linking squares of the same colour", () => {
+    const board = new SlitherlinkBoard(2, 2);
+    board.squares[0][0] = INSIDE_SQUARE;
+    board.vertEdges[0][1] = -1;
+
+    expect(fillIn(board)).toContainEqual({
+      kind: MoveKind.Square,
+      row: 0,
+      col: 1,
+      value: INSIDE_SQUARE,
+    });
+  });
+
+  it("fillIn returns no moves when nothing is forced", () => {
+    const board = new SlitherlinkBoard(1, 1);
+    board.squares[0][0] = OUTSIDE_SQUARE;
+    expect(fillIn(board)).toEqual([]);
   });
 });

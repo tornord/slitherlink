@@ -1,6 +1,7 @@
 import {
   BACKGROUND_COLOR,
   DEFAULT_BOARD_SIZE,
+  fillIn,
   generateUniquePuzzle,
   type Move,
   MoveKind,
@@ -268,6 +269,15 @@ export function App() {
     setHistory((current) => ({ ...current, moveHistory: [], checkpointIndex: -1 }));
   };
 
+  const handleFillIn = (): void => {
+    const fillMoves = fillIn(board);
+    if (fillMoves.length === 0) return;
+
+    const nextMoveHistory = fillMoves.reduce((result, move) => pushMove(result, move), moveHistory);
+    setBoard(createBoardFromMoveHistory(nextMoveHistory));
+    setHistory((current) => ({ ...current, moveHistory: nextMoveHistory }));
+  };
+
   const handleSaveCheckpoint = (): void => {
     if (moveHistory.length === 0) return;
     setHistory((current) => ({ ...current, checkpointIndex: current.moveHistory.length - 1 }));
@@ -306,6 +316,9 @@ export function App() {
           </StyledActionButton>
           <StyledActionButton type="button" onClick={handleClear} disabled={moveHistory.length === 0}>
             Clear
+          </StyledActionButton>
+          <StyledActionButton type="button" onClick={handleFillIn}>
+            Fill in
           </StyledActionButton>
           <StyledActionButton type="button" onClick={handleSaveCheckpoint} disabled={moveHistory.length === 0}>
             Save <Checkpoint size={20} />
